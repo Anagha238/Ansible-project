@@ -1,0 +1,11 @@
+- name: Configure WordPress Server
+  hosts: web
+  become: true
+  vars_files:
+    - vars/main.yml   # 👈 your global vars file location
+  roles:
+    - wordpress
+    - phpmyadmin 
+    - ssl
+    - sftp
+  

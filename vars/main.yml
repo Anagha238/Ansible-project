@@ -1,0 +1,24 @@
+domain_name: myanagha.shop
+wp_root: /home/anu/wordpress/public
+wp_admin_email: "anua03191@gmail.com"
+phpmyadmin_root: /home/anu/phpmyadmin/public
+phpmyadmin_alias_path: /myadmin
+
+
+
+wp_db_name: wordpress
+wp_db_user: wp-user
+wp_db_password: anaghaanu
+wp_db_host: localhost
+
+wp_auth_key: 'hP@#HAdmlk!UusfP84kSDf902nL@#$09SDF8'
+wp_secure_auth_key: 'KJdf9834uDFKJ#@9D8sf=34sdkfkdf'
+wp_logged_in_key: '3498dfsdD==#09sd8f923kDSfslkjf'
+wp_nonce_key: 'LKjdf9234jkfJSD@#09sdjkFSDFL@#$'
+wp_auth_salt: 'sdkfj09s8DF$@#SKDFjsdf09s83sfd'
+wp_secure_auth_salt: 'skdfJ#@#093sd8fjsdFSDKFJsd9'
+wp_logged_in_salt: 'LJ@#SDFLJKsdf9023rjfkdFSDFLkj'
+wp_nonce_salt: 'SDFLJK@#JSD89sdjflskdfj09823sdF'
+
+
+

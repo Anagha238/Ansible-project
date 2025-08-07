@@ -1,0 +1,12 @@
+# roles/phpmyadmin/handlers/main.yml
+
+- name: Restart php-fpm
+  service:
+    name: php-fpm
+    state: restarted
+
+- name: Reload nginx
+  service:
+    name: nginx
+    state: reloaded
+

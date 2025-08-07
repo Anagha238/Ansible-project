@@ -1,0 +1,241 @@
+- name: Install required packages for WordPress
+  dnf:
+    name:
+      - nginx
+      - php
+      - php-fpm
+      - php-mysqlnd
+      - mariadb-server
+      - wget
+      - unzip
+    state: present
+- name: Install Python3 and PyMySQL on target host
+  dnf:
+    name:
+      - python3
+      - python3-PyMySQL
+    state: present
+      
+
+- name: Start and enable services
+  service:
+    name: "{{ item }}"
+    state: started
+    enabled: true
+  loop:
+    - nginx
+    - php-fpm
+    - mariadb
+
+
+- name: Set PHP-FPM to run as nginx user
+  lineinfile:
+    path: /etc/php-fpm.d/www.conf
+    regexp: '^user ='
+    line: 'user = nginx'
+
+- name: Set PHP-FPM to run as nginx group
+  lineinfile:
+    path: /etc/php-fpm.d/www.conf
+    regexp: '^group ='
+    line: 'group = nginx'
+
+
+- name: Set listen.owner to nginx
+  lineinfile:
+    path: /etc/php-fpm.d/www.conf
+    regexp: '^listen.owner ='
+    line: 'listen.owner = nginx'
+
+- name: Set listen.group to nginx
+  lineinfile:
+    path: /etc/php-fpm.d/www.conf
+    regexp: '^listen.group ='
+    line: 'listen.group = nginx'
+      
+- name: Ensure user 'anu' exists
+  user:
+    name: anu
+    state: present
+    shell: /bin/bash
+    create_home: yes
+
+
+# 🔐 Ensure MariaDB is ready before configuration
+- name: Wait for MariaDB socket to be available
+  wait_for:
+    path: /var/lib/mysql/mysql.sock
+    state: started
+    timeout: 30
+- name: Set MariaDB root password using correct MariaDB syntax
+  shell: >
+    mariadb -u root -p'anaghaanu' -e
+    "SET PASSWORD FOR 'root'@'localhost' = PASSWORD('anaghaanu'); FLUSH PRIVILEGES;"
+  args:
+    executable: /bin/bash
+  ignore_errors: true
+
+      #esure WordPress database exists
+- name: Create WordPress database
+  community.mysql.mysql_db:
+    name: wordpress
+    state: present
+    login_user: root
+    login_password: anaghaanu
+
+# 👤 Ensure wp-user exists and has privileges
+- name: Create wp-user and grant privileges
+  community.mysql.mysql_user:
+    name: wp-user
+    password: anaghaanu
+    priv: 'wordpress.*:ALL'
+    host: localhost
+    state: present
+    login_user: root
+    login_password: anaghaanu
+
+
+
+# ✅ Ensure destination directory exists
+- name: Ensure web root exists
+  file:
+    path: /home/anu/wordpress/public
+    state: directory
+    owner: nginx
+    group: nginx
+    mode: '0755'
+    recurse: yes
+
+
+# roles/wordpress/tasks/main.yml
+
+- name: Ensure required packages for archive extraction are present
+  ansible.builtin.dnf:
+    name:
+      - tar
+      - gzip
+    state: present
+
+- name: Remove existing broken archive if too small
+  ansible.builtin.find:
+    paths: /tmp
+    patterns: latest.tar.gz
+    file_type: file
+  register: wordpress_tar
+
+- name: Delete small/corrupted WordPress archive
+  ansible.builtin.file:
+    path: /tmp/latest.tar.gz
+    state: absent
+  when: wordpress_tar.files and wordpress_tar.files[0].size < 5000000  # less than 5MB = likely corrupted
+
+- name: Download latest WordPress
+  ansible.builtin.get_url:
+    url: https://wordpress.org/latest.tar.gz
+    dest: /tmp/latest.tar.gz
+    mode: '0644'
+    force: yes
+
+- name: Create extraction directory
+  ansible.builtin.file:
+    path: /tmp/wordpress
+    state: directory
+    mode: '0755'
+
+- name: Extract WordPress archive
+  ansible.builtin.unarchive:
+    src: /tmp/latest.tar.gz
+    dest: /tmp
+    remote_src: yes
+    extra_opts: [--no-overwrite-dir]
+  register: wordpress_extract
+
+- name: Copy WordPress to web root
+  ansible.builtin.synchronize:
+    src: /tmp/wordpress/
+    dest: /home/anu/wordpress/public/
+    delete: yes
+    recursive: yes
+
+
+
+# ✅ Set proper ownership and permissions
+
+- name: Ensure /home is accessible
+  file:
+    path: /home
+    mode: '0755'
+    state: directory
+
+- name: Ensure /home/anu is accessible
+  file:
+    path: /home/anu
+    mode: '0755'
+    state: directory
+
+- name: Ensure /home/anu/wordpress is accessible
+  file:
+    path: /home/anu/wordpress
+    mode: '0755'
+    state: directory
+
+- name: Ensure /home/anu/wordpress/public exists
+  file:
+    path: /home/anu/wordpress/public
+    state: directory
+    owner: anu
+    group: nginx
+    mode: '0755'
+    recurse: yes
+
+- name: Set 0644 permissions for all files in public directory
+  shell: find /home/anu/wordpress/public -type f -exec chmod 0644 {} \;
+
+- name: Set 0755 permissions for all directories in public directory
+  shell: find /home/anu/wordpress/public -type d -exec chmod 0755 {} \;
+
+
+
+- name: Deploy wp-config.php
+  template:
+    src: wp-config.php.j2
+    dest: "{{ wp_root }}/wp-config.php"
+    owner: anu
+    group: nginx
+    mode: '0644'
+
+- name: Temporarily disable SELinux enforcement (if enabled)
+  command: setenforce 0
+  ignore_errors: true
+
+
+- name: Deploy NGINX config
+  template:
+    src: wordpress.conf.j2
+    dest: /etc/nginx/conf.d/wordpress.conf
+    owner: root
+    group: root
+    mode: '0644'
+
+
+
+
+- name: Check if wp-config.php exists
+  stat:
+    path: "{{ wp_root }}/wp-config.php"
+  register: wp_config_stat
+
+- name: Lint wp-config.php only if it exists
+  command: php -l {{ wp_root }}/wp-config.php
+  when: wp_config_stat.stat.exists
+
+
+- name: Create NGINX config for WordPress
+  template:
+    src: wordpress.conf.j2
+    dest: /etc/nginx/conf.d/wordpress.conf
+    mode: '0644'
+  notify:
+    - restart nginx
+    - restart php-fpm
+

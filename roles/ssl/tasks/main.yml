@@ -1,0 +1,38 @@
+- name: Ensure Python3 and pip3 are installed
+  package:
+    name:
+      - python3
+      - python3-pip
+    state: present
+
+- name: Install Certbot and NGINX plugin via pip
+  pip:
+    name:
+      - certbot
+      - certbot-nginx
+    executable: pip3
+
+- name: Create symlink for certbot in /usr/bin
+  file:
+    src: /usr/local/bin/certbot
+    dest: /usr/bin/certbot
+    state: link
+    force: true
+
+- name: Check if SSL cert already exists
+  stat:
+    path: /etc/letsencrypt/live/myanagha.shop/fullchain.pem
+  register: cert_status
+
+- name: Obtain SSL certificate for myanagha.shop only
+  command:
+    argv:
+      - /root/ansible-env/bin/certbot
+      - --nginx
+      - --non-interactive
+      - --agree-tos
+      - --email
+      - anua03191@gmail.com
+      - -d
+      - myanagha.shop
+

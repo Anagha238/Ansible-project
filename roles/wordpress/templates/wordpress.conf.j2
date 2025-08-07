@@ -1,0 +1,29 @@
+server {
+    listen 80;
+    server_name {{ domain_name }};
+
+    root {{ wp_root }};
+    index index.php index.html index.htm;
+
+    access_log /var/log/nginx/wordpress_access.log;
+    error_log /var/log/nginx/wordpress_error.log;
+
+    location / {
+        try_files $uri $uri/ /index.php?$args;
+    }
+
+    location ~ \.php$ {
+        include fastcgi_params;
+        fastcgi_pass unix:/run/php-fpm/www.sock;
+        fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+        fastcgi_index index.php;
+    }
+
+    location ~* \.(js|css|png|jpg|jpeg|gif|ico|svg|woff|woff2|ttf|eot)$ {
+        expires max;
+        log_not_found off;
+    }
+}
+    # 👇 THIS is what you are adding
+    include /etc/nginx/conf.d/phpmyadmin.conf;
+}

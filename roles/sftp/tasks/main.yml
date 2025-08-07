@@ -1,0 +1,47 @@
+---
+- name: Ensure SFTP group exists
+  group:
+    name: sftpusers
+    state: present
+
+- name: Create user anu with no shell access
+  user:
+    name: anu
+    group: sftpusers
+    shell: /sbin/nologin
+    password: "{{ 'Anu@1234' | password_hash('sha512') }}"
+    home: /home/anu
+    create_home: yes
+
+- name: Set permissions for /home/anu
+  file:
+    path: /home/anu
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Create subdir for uploads
+  file:
+    path: /home/anu/upload
+    state: directory
+    owner: anu
+    group: sftpusers
+    mode: '0755'
+
+- name: Configure SFTP in sshd_config
+  blockinfile:
+    path: /etc/ssh/sshd_config
+    marker: "# {mark} ANSIBLE MANAGED SFTP CONFIG"
+    block: |
+      Match Group sftpusers
+        ChrootDirectory /home/%u
+        ForceCommand internal-sftp
+        X11Forwarding no
+        AllowTcpForwarding no
+        PasswordAuthentication yes
+
+- name: Restart SSH
+  service:
+    name: sshd
+    state: restarted
+

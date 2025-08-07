@@ -1,0 +1,80 @@
+- name: Install phpMyAdmin dependencies
+  dnf:
+    name:
+      - php-mbstring
+      - php-json
+      - php-common
+    state: present
+
+- name: Ensure public directory exists
+  file:
+    path: /home/anu/phpmyadmin/public
+    state: directory
+    owner: anu
+    group: anu
+    mode: '0755'
+
+- name: Download phpMyAdmin
+  get_url:
+    url: https://www.phpmyadmin.net/downloads/phpMyAdmin-latest-all-languages.tar.gz
+    dest: /tmp/phpmyadmin.tar.gz
+    mode: '0644'
+
+- name: Ensure phpMyAdmin directory exists
+  file:
+    path: /home/anu/phpmyadmin
+    state: directory
+    mode: '0755'
+
+- name: Ensure /tmp/phpmyadmin exists
+  file:
+    path: /tmp/phpmyadmin
+    state: directory
+    mode: '0755'
+
+- name: Extract phpMyAdmin
+  unarchive:
+    src: /tmp/phpmyadmin.tar.gz
+    dest: /tmp/phpmyadmin
+    remote_src: yes
+    extra_opts: [--strip-components=1]
+    creates: /tmp/phpmyadmin/index.php
+- name: List contents of /tmp/phpmyadmin
+  command: ls -l /tmp/phpmyadmin
+  register: list_output
+  ignore_errors: yes
+
+- name: Show listing
+  debug:
+    var: list_output.stdout_lines
+
+- name: Sync extracted phpMyAdmin to target directory
+  synchronize:
+    src: /tmp/phpmyadmin/
+    dest: /home/anu/phpmyadmin/public/
+    recursive: yes
+  delegate_to: localhost
+
+
+
+- name: Set permissions for phpMyAdmin
+  file:
+    path: /home/anu/phpmyadmin/public
+    owner: anu
+    group: anu
+    recurse: yes
+
+- name: Configure NGINX for phpMyAdmin
+  template:
+    src: phpmyadmin.conf.j2
+    dest: /etc/nginx/conf.d/phpmyadmin.conf
+  notify: Reload nginx
+- name: Fix PHP session directory permissions
+  file:
+    path: /var/lib/php/session
+    state: directory
+    owner: nginx
+    group: nginx
+    mode: '0700'
+  notify: Restart php-fpm
+
